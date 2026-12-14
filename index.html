@@ -209,13 +209,23 @@ addEventListener('online',flush);
 
 /* ---------- regras ---------- */
 const today=()=>iso(new Date());
-let tab='treino',w=PLAN[(new Date().getDay()+6)%7][0],open=0;
+const doDia=()=>PLAN[(new Date().getDay()+6)%7][0];
+let tab='treino',w=doDia(),open=0,dia=today();
 const anyDone=s=>!!s&&!s.del&&(Object.values(s.ex||{}).some(x=>x.s.some(y=>y.ok))||!!s.cardio?.ok);
 const all=()=>Object.entries(D.s).filter(([,s])=>anyDone(s)).sort((a,b)=>a[0]<b[0]?-1:1);
 function sid(k=w){ // treino em aberto há menos de 4 h continua o mesmo, mesmo após a meia-noite
   const t=today()+'_'+k;if(D.s[t]&&!D.s[t].del)return t;
   const o=Object.entries(D.s).find(([,s])=>s.w===k&&!s.del&&!s.fin&&Date.now()-s.u<144e5);
   return o?o[0]:t;
+}
+const emCurso=()=>Object.values(D.s).filter(s=>W[s.w]&&!s.del&&!s.fin&&Date.now()-s.u<144e5).sort((a,b)=>b.u-a.u)[0]; // não finalizado, mexido há menos de 4 h
+const abre=()=>Math.max(0,W[w].e.findIndex((_,i)=>rec(w,i).s.some(y=>!y.ok)));
+function virou(){ // voltou ao app em outro dia: vai para o treino de hoje, sem tirar ninguém do meio de um treino
+  if(dia===today()||emCurso())return;
+  dia=today();w=doDia();open=abre();
+  if(dlg.open&&!dlg.querySelector('input,textarea'))dlg.close();
+  if(!$('#player').hidden)ACT.pstop();
+  render();if(tab==='treino')scrollTo(0,0);
 }
 const cfgEx=e=>D.cfg.ex[e]||{};
 const inc=e=>cfgEx(e).inc??EX[e][1],rest=e=>cfgEx(e).rest??EX[e][2];
@@ -300,7 +310,7 @@ function tick(){
   if(go&&left<-180)stop();
 }
 setInterval(tick,250);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();if(timer)awake()}else flush()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();virou();if(timer)awake()}else flush()});
 
 /* ---------- telas ---------- */
 function exHTML(i){
@@ -420,7 +430,8 @@ document.addEventListener('change',ev=>{const t=ev.target;
   if(t.id==='ctipo'){const s=ensure(-1);s.cardio??={min:30,tipo:'Esteira',ok:0};s.cardio.tipo=t.value;touch(sid())}});
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.kg==null)return;const i=+t.dataset.kg,r=ensure(i);r.kg=t.value.trim()===''?null:num(t.value);touch(sid());
   $('#top'+i+' .kg').innerHTML=r.kg==null?'':fmt(r.kg)+' <small>kg</small>'});
-open=Math.max(0,W[w].e.findIndex((_,i)=>rec(w,i).s.some(y=>!y.ok)));
+w=emCurso()?.w||w;open=abre();
+addEventListener('pageshow',virou);
 render();tick();connect();
 if(EMBED){navigator.serviceWorker?.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{})}
 }
